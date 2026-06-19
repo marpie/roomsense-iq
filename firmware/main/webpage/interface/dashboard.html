@@ -581,6 +581,11 @@
   </div>
 <div class="Top-Container">
 
+<div id="location_tag" style="text-align:center; padding:6px;">
+  <label style="color:#4a89e0; font-weight:bolder; font-size:large;">Location: </label>
+  <label id="current_location" style="color:#79b1ff; font-weight:bolder; font-size:large;"></label>
+</div>
+
 <div class="status-elements-container">
   <img id = "logo" src="RoomSense_Logo.png" height="80" width="600" class="motion_st">
   <div class="circle-container">
@@ -747,6 +752,25 @@
 </div>
 </div>
 </div>
+<script>
+  // Show the device Location Tag (reuses the same endpoint as the Settings page)
+  // so dashboards for multiple units can be told apart, including by tab title.
+  (function(){
+    var xhr = new XMLHttpRequest();
+    xhr.onreadystatechange = function(){
+      if (xhr.readyState === 4 && xhr.status === 200) {
+        try {
+          var json = JSON.parse(xhr.responseText);
+          var set = json.device_location && json.device_location.length;
+          document.getElementById('current_location').textContent = set ? json.device_location : 'Not Set';
+          if (set) { document.title = 'RoomSense - ' + json.device_location; }
+        } catch (e) { /* ignore malformed response */ }
+      }
+    };
+    xhr.open('GET', 'get_dev_loc.json');
+    xhr.send();
+  })();
+</script>
 </body>
 
 <script>
