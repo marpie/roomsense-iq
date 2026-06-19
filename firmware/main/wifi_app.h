@@ -26,6 +26,8 @@
 #define MAX_SSID_LENGTH				32					// IEEE standard maximum
 #define MAX_PASSWORD_LENGTH			64					// IEEE standard maximum
 #define MAX_CONNECTION_RETRIES		5					// Retry number on disconnect
+#define AP_FALLBACK_RETRIES			10					// Failed STA reconnects before the AP is re-advertised
+#define AP_DISABLE_DELAY_MS			10000				// Grace period before hiding the AP after a portal-initiated connect
 
 
 // netif object for the Station and Access Point
@@ -47,6 +49,7 @@ typedef enum wifi_app_message
 	WIFI_APP_MSG_REQUEST_STA_DISCONNECT_SWITCH,
 	WIFI_APP_MSG_UPDATE_AP_KEY,
 	WIFI_APP_MSG_UPDATE_AP_ENABLE,
+	WIFI_APP_MSG_AP_AUTO_DISABLE,
 } wifi_app_message_e;
 
 /**

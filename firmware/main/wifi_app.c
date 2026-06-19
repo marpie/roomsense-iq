@@ -12,6 +12,7 @@
 #include "esp_err.h"
 #include "esp_log.h"
 #include "esp_wifi.h"
+#include "esp_timer.h"
 #include "lwip/netdb.h"
 #include "nvs.h"
 #include "app_nvs.h"
@@ -48,6 +49,38 @@ esp_netif_t* esp_netif_ap  = NULL;
 
 extern EventGroupHandle_t led_event_group;
 extern const int RGB_LED_BIT;
+
+// One-shot timer used to hide the AP a few seconds after a portal-initiated connect succeeds
+static esp_timer_handle_t ap_disable_timer = NULL;
+
+/**
+ * Timer callback: posts a message so the AP is disabled from the wifi_app task context.
+ */
+static void ap_disable_timer_cb(void *arg)
+{
+	wifi_app_send_message(WIFI_APP_MSG_AP_AUTO_DISABLE);
+}
+
+/**
+ * Enables or disables the SoftAP by switching the WiFi mode.
+ * @param active true  -> WIFI_MODE_APSTA (AP advertised alongside the station)
+ *               false -> WIFI_MODE_STA   (AP hidden, station only)
+ * @note Retries to work around the race where esp_wifi_set_mode() can return
+ *       ESP_ERR_WIFI_STOP_STATE while the driver is mid state-change.
+ */
+static void wifi_app_set_ap_active(bool active)
+{
+	wifi_mode_t mode = active ? WIFI_MODE_APSTA : WIFI_MODE_STA;
+	int retries = MAX_CONNECTION_RETRIES;
+	while (ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(mode)) != ESP_OK && --retries)
+	{
+		ESP_LOGE(TAG, "Failed to set wifi mode");
+		taskYIELD();
+	}
+	if (!retries)
+		ESP_ERROR_CHECK(esp_wifi_set_mode(mode));
+}
+
 /**
  * WiFi application event handler
  * @param arg data, aside from event data, that is passed to the handler when it is called
@@ -131,30 +164,33 @@ static void wifi_app_event_handler(void *arg, esp_event_base_t event_base, int32
 				const wifi_event_sta_disconnected_t *wifi_event_sta_disconnected = (const wifi_event_sta_disconnected_t *)event_data;
 				ESP_LOGE(TAG, "WIFI_EVENT_STA_DISCONNECTED, reason code %d, retries %d", wifi_event_sta_disconnected->reason, g_retry_number);
 
-				int retries = MAX_CONNECTION_RETRIES;
-				while (ESP_ERROR_CHECK_WITHOUT_ABORT(esp_wifi_set_mode(WIFI_MODE_APSTA)) != ESP_OK && --retries) { // Enable AP again when network disconnects
-					ESP_LOGE(TAG, "Failed to set wifi mode"); // race can occur where esp_wifi_set_mode returns ESP_ERR_WIFI_STOP_STATE
-					taskYIELD();
-				}
-				if (!retries)
-					ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_APSTA));
-
 				EventBits_t eventBits = xEventGroupGetBits(wifi_app_event_group);
 
-				// if user requested disconnect, don't retry
+				// if user requested disconnect, bring the AP back up for reconfiguration and don't retry
 				if (eventBits & WIFI_APP_USER_REQUESTED_STA_DISCONNECT_BIT) {
 					ESP_LOGI(TAG, "User requested disconnect, not retrying");
+					wifi_app_set_ap_active(true);
 					wifi_app_send_message(WIFI_APP_MSG_STA_DISCONNECTED);
 				} else {
 					g_retry_number++;
 
-					// if the user requested connect, try up to MAX_CONNECTION_RETRIES times
-					if ((eventBits & WIFI_APP_CONNECTING_FROM_HTTP_SERVER_BIT) && (g_retry_number >= MAX_CONNECTION_RETRIES)) {
-						ESP_LOGE(TAG, "Max retries reached, not retrying");
-						wifi_app_send_message(WIFI_APP_MSG_STA_DISCONNECTED);
-					// otherwise, keep trying forever
+					if (eventBits & WIFI_APP_CONNECTING_FROM_HTTP_SERVER_BIT) {
+						// Portal-initiated attempt: the user is connected via the AP, so keep it up.
+						if (g_retry_number >= MAX_CONNECTION_RETRIES) {
+							ESP_LOGE(TAG, "Max retries reached, not retrying");
+							wifi_app_set_ap_active(true); // ensure AP stays up to report the failure
+							wifi_app_send_message(WIFI_APP_MSG_STA_DISCONNECTED);
+						} else {
+							esp_wifi_connect();
+						}
 					} else {
-						esp_wifi_connect();
+						// Saved-cred / normal reconnect: keep retrying silently in STA-only mode;
+						// only re-advertise the AP once we've failed enough times.
+						if (g_retry_number >= AP_FALLBACK_RETRIES) {
+							ESP_LOGI(TAG, "Reconnect failed %d times, re-enabling AP", g_retry_number);
+							wifi_app_set_ap_active(true);
+						}
+						esp_wifi_connect(); // keep trying forever
 					}
 				}
 
@@ -308,11 +344,13 @@ static void wifi_app_task(void *pvParameters)
 					if (app_nvs_load_sta_creds())
 					{
 						ESP_LOGI(TAG, "Loaded station configuration");
+						wifi_app_set_ap_active(false); // hide the AP while attempting the saved-cred connect
 						wifi_app_connect_sta();
 						xEventGroupSetBits(wifi_app_event_group, WIFI_APP_CONNECTING_USING_SAVED_CREDS_BIT);
 					}
 					else
 					{
+						// No saved credentials: leave the AP up (APSTA) so the user can configure via the portal
 						ESP_LOGI(TAG, "Unable to load station configuration");
 					}
 
@@ -355,7 +393,13 @@ static void wifi_app_task(void *pvParameters)
 					roomsense_iq_shared.wifi_app_shared.g_wifi_connection_status = true;
 					http_server_monitor_send_message(HTTP_MSG_WIFI_CONNECT_SUCCESS);
 
+					g_retry_number = 0; ///> Reset the failed-reconnect counter now that we are connected
+
 					eventBits = xEventGroupGetBits(wifi_app_event_group);
+
+					///> Capture how we connected before the bit is cleared below
+					bool connected_from_http = (eventBits & WIFI_APP_CONNECTING_FROM_HTTP_SERVER_BIT);
+
 					if (eventBits & WIFI_APP_CONNECTING_USING_SAVED_CREDS_BIT) ///> Save STA creds only if connecting from the http server (not loaded from NVS)
 					{
 						xEventGroupClearBits(wifi_app_event_group, WIFI_APP_CONNECTING_USING_SAVED_CREDS_BIT); ///> Clear the bits, in case we want to disconnect and reconnect, then start again
@@ -365,9 +409,17 @@ static void wifi_app_task(void *pvParameters)
 						app_nvs_save_sta_creds();
 					}
 
-					if (eventBits & WIFI_APP_CONNECTING_FROM_HTTP_SERVER_BIT)
+					if (connected_from_http)
 					{
 						xEventGroupClearBits(wifi_app_event_group, WIFI_APP_CONNECTING_FROM_HTTP_SERVER_BIT);
+						///> Portal-initiated connect: keep the AP up briefly so the captive-portal UI
+						///> can poll for success, then hide it after a short grace period.
+						esp_timer_stop(ap_disable_timer); // no-op if not running; restart cleanly
+						ESP_ERROR_CHECK(esp_timer_start_once(ap_disable_timer, (uint64_t)AP_DISABLE_DELAY_MS * 1000));
+					}
+					else
+					{
+						wifi_app_set_ap_active(false); ///> Normal connect: hide the AP now that WiFi is up
 					}
 
 					break;
@@ -438,7 +490,10 @@ static void wifi_app_task(void *pvParameters)
 					    ESP_LOGI(TAG, "updating AP Key");
 					    if( ESP_OK == app_nvs_save_ap_key())
 					    {
-					    	wifi_app_soft_ap_config();
+					    	wifi_app_soft_ap_config(); // re-applies the AP config (and re-asserts APSTA)
+					    	// If we are already connected, keep the AP hidden instead of popping it back up
+					    	if (xEventGroupGetBits(wifi_app_event_group) & WIFI_APP_STA_CONNECTED_GOT_IP_BIT)
+					    		wifi_app_set_ap_active(false);
 					    	http_server_monitor_send_message(HTTP_MSG_AP_KEY_UPDATE_SUCCESS);
 					    }
 					    else
@@ -452,7 +507,15 @@ static void wifi_app_task(void *pvParameters)
 					    wifi_app_soft_ap_config();
 					break;
 
-
+				case WIFI_APP_MSG_AP_AUTO_DISABLE:
+					ESP_LOGI(TAG, "WIFI_APP_MSG_AP_AUTO_DISABLE");
+					// Grace period after a portal connect expired: hide the AP, but only if
+					// we are still connected (a drop in the meantime manages the AP itself).
+					if (xEventGroupGetBits(wifi_app_event_group) & WIFI_APP_STA_CONNECTED_GOT_IP_BIT)
+					{
+						wifi_app_set_ap_active(false);
+					}
+					break;
 
 				default:
 					break;
@@ -499,6 +562,13 @@ void wifi_app_start(void)
 
 	// Create Wifi application event group
 	wifi_app_event_group = xEventGroupCreate();
+
+	// Create the one-shot timer that hides the AP after a portal-initiated connect
+	const esp_timer_create_args_t ap_disable_timer_args = {
+		.callback = &ap_disable_timer_cb,
+		.name     = "ap_disable"
+	};
+	ESP_ERROR_CHECK(esp_timer_create(&ap_disable_timer_args, &ap_disable_timer));
 
 	// Start the WiFi application task
 	xTaskCreatePinnedToCore(&wifi_app_task, "wifi_app_task", WIFI_APP_TASK_STACK_SIZE, NULL, WIFI_APP_TASK_PRIORITY, NULL, WIFI_APP_TASK_CORE_ID);
