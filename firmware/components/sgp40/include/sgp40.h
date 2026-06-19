@@ -46,7 +46,6 @@ typedef struct
  */
 
 void        sgp40_task_start();
-static void sgp40_task(void *pvParameter);
 
 esp_err_t sgp40_init_desc(sgp40_t *dev, i2c_port_t port, gpio_num_t sda_gpio, gpio_num_t scl_gpio);
 

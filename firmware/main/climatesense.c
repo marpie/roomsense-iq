@@ -384,9 +384,10 @@ void climatesense_task(void *pvParamters)
 
 	vTaskDelay(pdMS_TO_TICKS(10000));
 
+	uint16_t sgp40_raw; // self-test only checks the return code; the raw value is discarded
 	while (sgp40_retry_count < MAX_SGP40_RETRIES) //try up to MAX_SGP40_RETRIES to talk to CO2 sensor on the climatesense board.
 	{
-		result = sgp40_measure_raw(&sgp, scd.humidity, scd.temperature, &voc_index);
+		result = sgp40_measure_raw(&sgp, scd.humidity, scd.temperature, &sgp40_raw);
 
 		if (result == ESP_OK)
 		{

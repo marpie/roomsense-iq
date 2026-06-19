@@ -603,9 +603,10 @@ void create_main_dashboard_dataframe(void){
 }
 
 
-void Sender_Task(void){
+void Sender_Task(void *pvParameters){
 
-	while (1)       
+	(void)pvParameters;
+	while (1)
 	{
         create_climatesense_dataframe();
 		create_main_dashboard_dataframe();

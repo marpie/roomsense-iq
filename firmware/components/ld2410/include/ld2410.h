@@ -144,8 +144,6 @@ esp_err_t ld2410_set_config(ld2410_dev_t *dev, ld2410_config_t *ld2410_config);
 esp_err_t ld2410_get_config(ld2410_dev_t *dev, ld2410_config_t *ld2410_config);
 
 void ld2410_task_start(void);
-static void baseline_calibration_task(void *pvParameters);
-static void blindspot_calibration_task(void *pvParameters);
 
 BaseType_t ld2410_app_send_message(ld2410_app_message_e msgID);
 BaseType_t ld2410_app_send_distance(uint16_t distance);

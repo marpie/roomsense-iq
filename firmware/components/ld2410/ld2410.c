@@ -23,6 +23,10 @@
 #include "direction-detection.h"
 #include "utilities.h"
 
+// Forward declarations for calibration tasks defined later in this file
+static void baseline_calibration_task(void *pvParameters);
+static void blindspot_calibration_task(void *pvParameters);
+
 static const char *TAG = "ld2410";
 
 

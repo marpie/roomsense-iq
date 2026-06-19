@@ -23,6 +23,4 @@ uint32_t adc_read_co();
 void ada161_task(void *pvParameter);
 void co_sensor_task_start();
 
-static const char* co_actionable_insight(uint32_t co);
-
 

@@ -50,7 +50,6 @@ typedef struct
 #define PM_TEN_REG          0x24
 
 void        mpm10_task_start();
-static void mpm10_task(void *pvParameter);
 
 esp_err_t measure_pm(mpm10_t *dev, uint8_t reg, uint16_t *data);
 
