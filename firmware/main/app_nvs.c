@@ -158,6 +158,104 @@ bool app_nvs_load_ap_key(void)
 	}
 }
 
+esp_err_t app_nvs_save_dashboard_creds(void)
+{
+	nvs_handle handle;
+	esp_err_t esp_err;
+
+	esp_err = nvs_open(nvs_namespace, NVS_READWRITE, &handle);
+	if (esp_err != ESP_OK)
+	{
+		printf("app_nvs_save_dashboard_creds: Error (%s) opening NVS handle!\n", esp_err_to_name(esp_err));
+		return esp_err;
+	}
+
+	esp_err = nvs_set_blob(handle, "dash_user", roomsense_iq_shared.dashboard_user, MAX_DASH_USER_LENGTH);
+	if (esp_err != ESP_OK)
+	{
+		printf("app_nvs_save_dashboard_creds: Error (%s) setting dash_user to NVS!\n", esp_err_to_name(esp_err));
+		nvs_close(handle);
+		return esp_err;
+	}
+
+	esp_err = nvs_set_blob(handle, "dash_pass", roomsense_iq_shared.dashboard_pass, MAX_DASH_PASS_LENGTH);
+	if (esp_err != ESP_OK)
+	{
+		printf("app_nvs_save_dashboard_creds: Error (%s) setting dash_pass to NVS!\n", esp_err_to_name(esp_err));
+		nvs_close(handle);
+		return esp_err;
+	}
+
+	esp_err = nvs_commit(handle);
+	if (esp_err != ESP_OK)
+	{
+		printf("app_nvs_save_dashboard_creds: Error (%s) committing to NVS!\n", esp_err_to_name(esp_err));
+		nvs_close(handle);
+		return esp_err;
+	}
+	nvs_close(handle);
+
+	printf("app_nvs_save_dashboard_creds: returned ESP_OK\n");
+	return ESP_OK;
+}
+
+bool app_nvs_load_dashboard_creds(void)
+{
+	nvs_handle handle;
+	esp_err_t esp_err;
+
+	ESP_LOGI(TAG, "app_nvs_load_dashboard_creds: Loading dashboard credentials from flash");
+
+	memset(roomsense_iq_shared.dashboard_user, 0x00, MAX_DASH_USER_LENGTH);
+	memset(roomsense_iq_shared.dashboard_pass, 0x00, MAX_DASH_PASS_LENGTH);
+
+	if (nvs_open(nvs_namespace, NVS_READONLY, &handle) == ESP_OK)
+	{
+		size_t sz = MAX_DASH_USER_LENGTH;
+		esp_err = nvs_get_blob(handle, "dash_user", roomsense_iq_shared.dashboard_user, &sz);
+		if (esp_err != ESP_OK)
+		{
+			roomsense_iq_shared.dashboard_user[0] = '\0';
+		}
+
+		sz = MAX_DASH_PASS_LENGTH;
+		esp_err = nvs_get_blob(handle, "dash_pass", roomsense_iq_shared.dashboard_pass, &sz);
+		if (esp_err != ESP_OK)
+		{
+			roomsense_iq_shared.dashboard_pass[0] = '\0';
+		}
+
+		nvs_close(handle);
+		// Auth is "enabled" only when a password has been set
+		return roomsense_iq_shared.dashboard_pass[0] != '\0';
+	}
+	return false;
+}
+
+esp_err_t app_nvs_clear_dashboard_creds(void)
+{
+	nvs_handle handle;
+	esp_err_t esp_err;
+
+	esp_err = nvs_open(nvs_namespace, NVS_READWRITE, &handle);
+	if (esp_err != ESP_OK)
+	{
+		printf("app_nvs_clear_dashboard_creds: Error (%s) opening NVS handle!\n", esp_err_to_name(esp_err));
+		return esp_err;
+	}
+
+	nvs_erase_key(handle, "dash_user"); // ESP_ERR_NVS_NOT_FOUND is fine
+	nvs_erase_key(handle, "dash_pass");
+	nvs_commit(handle);
+	nvs_close(handle);
+
+	memset(roomsense_iq_shared.dashboard_user, 0x00, MAX_DASH_USER_LENGTH);
+	memset(roomsense_iq_shared.dashboard_pass, 0x00, MAX_DASH_PASS_LENGTH);
+
+	printf("app_nvs_clear_dashboard_creds: returned ESP_OK\n");
+	return ESP_OK;
+}
+
 esp_err_t app_nvs_save_sta_creds(void)
 {
 	nvs_handle handle;

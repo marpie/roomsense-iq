@@ -14,6 +14,10 @@ bool app_nvs_load_led_enable(void);
 esp_err_t app_nvs_save_ap_key(void);
 bool      app_nvs_load_ap_key(void);
 
+esp_err_t app_nvs_save_dashboard_creds(void);
+bool      app_nvs_load_dashboard_creds(void);
+esp_err_t app_nvs_clear_dashboard_creds(void);
+
 /**
  * Saves station mode Wifi credentials to NVS
  * @return ESP_OK if successful.

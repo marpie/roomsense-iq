@@ -318,6 +318,7 @@
 			  <li><a href="/">Settings</a></li>
 			  <li><a href="dashboard.html">Main Dashboard</a></li>
 			  <li><a href="climatesense.html">ClimateSense</a></li>
+			  <li><a href="/logout">Logout</a></li>
 			</ul>
 		  </div>
 		
@@ -395,6 +396,18 @@
 		        </div>
 		        <div id="ap_key_errors"></div>
 		        <div id="ap_save_status"></div>
+		    </div>
+
+		    <div style="margin: 10px;">
+		        <label for="dashboard_pass" style="font-weight: bolder;">Dashboard Login:</label>
+		        <input id="dashboard_user" type="text" maxlength="31" placeholder="Username" value="">
+		        <input id="dashboard_pass" type="password" maxlength="63" placeholder="Password (blank = disabled)" value="">
+		        <input type="checkbox" onclick="showDashPass()">Show Password
+
+		        <div class="buttons">
+		            <input id="save_dashboard_creds" type="button" value="Save" />
+		        </div>
+		        <div id="dashboard_creds_status"></div>
 		    </div>
 		</section>
 

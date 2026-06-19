@@ -2,6 +2,7 @@
 #include "lwip/sockets.h"
 #include "dashboard.h"
 #include "tasks_common.h"
+#include "auth.h"
 
 char temprature_buf_realtime     [8] = {'0'};
 char humidity_buf_realtime       [8] = {'0'};
@@ -372,6 +373,12 @@ void concate_json(char* json_str){
 }
 
 static esp_err_t serve_roomsense_interface(httpd_req_t *req){
+	if (!dashboard_auth_ok(req)) {
+		httpd_resp_set_status(req, "302 Found");
+		httpd_resp_set_hdr(req, "Location", "/login");
+		httpd_resp_send(req, NULL, 0);
+		return ESP_OK;
+	}
 	httpd_resp_set_type(req, "text/html");
 	httpd_resp_send(req, (const char *)dashboard_html_start, dashboard_html_end - dashboard_html_start);
 	return ESP_OK;
@@ -469,6 +476,12 @@ static esp_err_t http_server_dashboard_charts_handler(httpd_req_t *req)
 
 static esp_err_t http_server_climatesense_html_handler(httpd_req_t *req)
 {
+	if (!dashboard_auth_ok(req)) {
+		httpd_resp_set_status(req, "302 Found");
+		httpd_resp_set_hdr(req, "Location", "/login");
+		httpd_resp_send(req, NULL, 0);
+		return ESP_OK;
+	}
 	ESP_LOGI(TAG, "dashboard_css requested");
 	httpd_resp_set_type(req, "text/html");
 	httpd_resp_send(req, (const char *)climatesense_html_start, climatesense_html_end - climatesense_html_start);
@@ -587,6 +600,13 @@ static esp_err_t handle_ws_req(httpd_req_t *req)
 {
     if (req->method == HTTP_GET)
     {
+        // The browser sends the session cookie on the WS handshake; reject
+        // (close the connection) if it isn't authenticated.
+        if (!dashboard_auth_ok(req))
+        {
+            ESP_LOGW(TAG, "Unauthorized websocket handshake rejected");
+            return ESP_FAIL;
+        }
         ESP_LOGI(TAG, "Handshake done, the new connection was opened");
         return ESP_OK;
     }

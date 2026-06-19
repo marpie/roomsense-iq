@@ -23,6 +23,7 @@
 #include "rgb_led.h"
 
 #include "dashboard.h"
+#include "auth.h"
 
 bool g_ws_pause = false;
 
@@ -62,11 +63,33 @@ esp_timer_handle_t fw_update_reset;
 extern EventGroupHandle_t led_event_group;
 extern const int RGB_LED_BIT;
 
+// ---- Dashboard authentication helpers ----
+// Reject an unauthenticated API/WebSocket request with 401.
+static esp_err_t auth_reject_api(httpd_req_t *req)
+{
+	httpd_resp_set_status(req, "401 Unauthorized");
+	httpd_resp_set_type(req, "application/json");
+	httpd_resp_sendstr(req, "{\"error\":\"unauthorized\"}");
+	return ESP_OK;
+}
+// Reject an unauthenticated page request by redirecting to the login page.
+static esp_err_t auth_reject_page(httpd_req_t *req)
+{
+	httpd_resp_set_status(req, "302 Found");
+	httpd_resp_set_hdr(req, "Location", "/login");
+	httpd_resp_send(req, NULL, 0);
+	return ESP_OK;
+}
+#define REQUIRE_AUTH(req)      do { if (!dashboard_auth_ok(req)) return auth_reject_api(req);  } while (0)
+#define REQUIRE_AUTH_PAGE(req) do { if (!dashboard_auth_ok(req)) return auth_reject_page(req); } while (0)
+
 // Embedded files: JQuery, index.html, app.css, app.js and favicon.ico files
 extern const uint8_t jquery_3_3_1_min_js_start[]	asm("_binary_jquery_3_3_1_min_js_start");
 extern const uint8_t jquery_3_3_1_min_js_end[]		asm("_binary_jquery_3_3_1_min_js_end");
 extern const uint8_t index_html_start[]				asm("_binary_index_html_start");
 extern const uint8_t index_html_end[]				asm("_binary_index_html_end");
+extern const uint8_t login_html_start[]				asm("_binary_login_html_start");
+extern const uint8_t login_html_end[]				asm("_binary_login_html_end");
 extern const uint8_t app_css_start[]				asm("_binary_app_css_start");
 extern const uint8_t app_css_end[]					asm("_binary_app_css_end");
 extern const uint8_t app_js_start[]					asm("_binary_app_js_start");
@@ -229,6 +252,7 @@ static esp_err_t http_server_jquery_handler(httpd_req_t *req)
  */
 static esp_err_t http_server_index_html_handler(httpd_req_t *req)
 {
+	REQUIRE_AUTH_PAGE(req);
 	ESP_LOGI(TAG, "-------------------->index.html requested");
 
 	httpd_resp_set_type(req, "text/html");
@@ -306,6 +330,7 @@ static esp_err_t http_server_icon_png_handler(httpd_req_t *req)
  */
 esp_err_t http_server_OTA_update_handler(httpd_req_t *req)
 {
+	REQUIRE_AUTH(req);
 	esp_ota_handle_t ota_handle;
 
 	char ota_buff[1024];
@@ -412,6 +437,7 @@ esp_err_t http_server_OTA_update_handler(httpd_req_t *req)
  */
 esp_err_t http_server_OTA_status_handler(httpd_req_t *req)
 {
+	REQUIRE_AUTH(req);
 	char otaJSON[100];
 
 	ESP_LOGI(TAG, "OTAstatus requested");
@@ -433,6 +459,7 @@ esp_err_t http_server_OTA_status_handler(httpd_req_t *req)
 static esp_err_t http_server_key_save_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "/key.json requested");
+	REQUIRE_AUTH(req);
 
 	size_t len_key  = 0;
 	char   *key_str = NULL;
@@ -468,6 +495,7 @@ static esp_err_t http_server_key_save_json_handler(httpd_req_t *req)
 static esp_err_t http_server_key_save_status_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "/key_save_status requested");
+	REQUIRE_AUTH(req);
 
 	char statusJSON[100];
 
@@ -488,6 +516,7 @@ static esp_err_t http_server_key_save_status_json_handler(httpd_req_t *req)
 static esp_err_t http_server_wifi_connect_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "/wifiConnect.json requested");
+	REQUIRE_AUTH(req);
 
 	size_t len_ssid = 0, len_pass = 0;
 	char *ssid_str = NULL, *pass_str = NULL;
@@ -538,6 +567,7 @@ static esp_err_t http_server_mqtt_connect_json_handler(httpd_req_t *req)
 {
 
 	ESP_LOGI(TAG, "/MQTTConnect.json requested");
+	REQUIRE_AUTH(req);
 
 	size_t len_host = 0, len_port = 0, len_username = 0, len_pass = 0;
 	char *host_str = NULL, *port_str = NULL, *username_str = NULL, *pass_str = NULL;
@@ -613,6 +643,7 @@ static esp_err_t http_server_mqtt_connect_json_handler(httpd_req_t *req)
 static esp_err_t http_server_mqtt_connect_status_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "/MQTTConnectStatus requested");
+	REQUIRE_AUTH(req);
 
 	char statusJSON[100];
 
@@ -632,6 +663,7 @@ static esp_err_t http_server_mqtt_connect_status_json_handler(httpd_req_t *req)
 static esp_err_t http_server_get_mqtt_connect_info_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "/mqtt_connect_info.json requested");
+	REQUIRE_AUTH(req);
 
 	char mqttInfoJSON[200];
 	char username_mqtt[MAX_USERNAME_LENGTH];
@@ -667,6 +699,7 @@ static esp_err_t http_server_get_mqtt_connect_info_json_handler(httpd_req_t *req
 static esp_err_t http_server_wifi_connect_status_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "/wifiConnectStatus requested");
+	REQUIRE_AUTH(req);
 
 	char statusJSON[100];
 
@@ -723,12 +756,14 @@ static esp_err_t http_server_get_wifi_connect_info_json_handler(httpd_req_t *req
 static esp_err_t http_server_wifi_disconnect_json_handler(httpd_req_t *req)
 {
 	ESP_LOGI(TAG, "wifiDisconect.json requested");
+	REQUIRE_AUTH(req);
 
 	wifi_app_send_message(WIFI_APP_MSG_USER_REQUESTED_STA_DISCONNECT);
 
 	return ESP_OK;
 }
 esp_err_t http_server_device_location_handler(httpd_req_t*req){
+	REQUIRE_AUTH(req);
 	ESP_LOGI(TAG,"Get device location tag");
 
 	char dbuf[128]={0};
@@ -757,6 +792,7 @@ esp_err_t http_server_device_location_handler(httpd_req_t*req){
 }
 
 esp_err_t http_server_settings_parameters_handler(httpd_req_t*req){
+	REQUIRE_AUTH(req);
 
 	char dbuf[128]={0};
 	char ap_state[16]={0};
@@ -779,6 +815,7 @@ esp_err_t http_server_settings_parameters_handler(httpd_req_t*req){
 }
 
 esp_err_t http_server_set_device_location_handler(httpd_req_t *req) {
+	REQUIRE_AUTH(req);
 	ESP_LOGI(TAG, "Get device location tag");
 	char content[100] = {0};
 	size_t loc_sz = LOCATION_SIZE;
@@ -847,6 +884,7 @@ esp_err_t http_server_set_device_location_handler(httpd_req_t *req) {
 
 esp_err_t http_server_network_config_handler(httpd_req_t *req)
 {
+    REQUIRE_AUTH(req);
     char content[100] = {0};
 
     int read_len = httpd_req_recv(req, content, MIN(req->content_len, sizeof(content) - 1));
@@ -925,6 +963,7 @@ esp_err_t http_server_network_config_handler(httpd_req_t *req)
 }
 
 esp_err_t access_point_state_handler(httpd_req_t *req) {
+	REQUIRE_AUTH(req);
 	char content[100] = {0};
 
 	int read_len = httpd_req_recv(req, content, MIN(req->content_len, sizeof(content) - 1));
@@ -998,6 +1037,7 @@ esp_err_t access_point_state_handler(httpd_req_t *req) {
 
 
 esp_err_t led_state_handler(httpd_req_t *req) {
+	REQUIRE_AUTH(req);
 	char content[100] = {0};
 
 	int read_len = httpd_req_recv(req, content, MIN(req->content_len, sizeof(content) - 1));
@@ -1094,6 +1134,108 @@ void onClose(httpd_handle_t hd, int sockfd) {
 }
 
 /**
+ * Serves the (public) login page.
+ */
+static esp_err_t http_server_login_html_handler(httpd_req_t *req)
+{
+	httpd_resp_set_type(req, "text/html");
+	httpd_resp_send(req, (const char *)login_html_start, login_html_end - login_html_start);
+	return ESP_OK;
+}
+
+/**
+ * Validates submitted credentials and, on success, issues a session cookie.
+ */
+static esp_err_t http_server_login_post_handler(httpd_req_t *req)
+{
+	char user[MAX_DASH_USER_LENGTH] = {0};
+	char pass[MAX_DASH_PASS_LENGTH] = {0};
+
+	size_t ulen = httpd_req_get_hdr_value_len(req, "my-user");
+	if (ulen > 0 && ulen < sizeof(user))
+		httpd_req_get_hdr_value_str(req, "my-user", user, sizeof(user));
+
+	size_t plen = httpd_req_get_hdr_value_len(req, "my-pass");
+	if (plen > 0 && plen < sizeof(pass))
+		httpd_req_get_hdr_value_str(req, "my-pass", pass, sizeof(pass));
+
+	if (!auth_check_password(user, pass))
+	{
+		httpd_resp_set_status(req, "401 Unauthorized");
+		httpd_resp_sendstr(req, "invalid");
+		return ESP_OK;
+	}
+
+	char token[AUTH_TOKEN_LEN + 1];
+	auth_create_session(token);
+
+	char cookie[96];
+	snprintf(cookie, sizeof(cookie), "%s=%s; Path=/; HttpOnly; SameSite=Strict; Max-Age=86400",
+	         AUTH_COOKIE_NAME, token);
+	httpd_resp_set_hdr(req, "Set-Cookie", cookie);
+	httpd_resp_set_type(req, "application/json");
+	httpd_resp_sendstr(req, "{\"ok\":true}");
+	return ESP_OK;
+}
+
+/**
+ * Clears the session and redirects to the login page.
+ */
+static esp_err_t http_server_logout_handler(httpd_req_t *req)
+{
+	auth_invalidate_cookie(req);
+	httpd_resp_set_hdr(req, "Set-Cookie", AUTH_COOKIE_NAME "=; Path=/; HttpOnly; Max-Age=0");
+	httpd_resp_set_status(req, "302 Found");
+	httpd_resp_set_hdr(req, "Location", "/login");
+	httpd_resp_send(req, NULL, 0);
+	return ESP_OK;
+}
+
+/**
+ * Sets (or clears) the dashboard username/password. An empty password disables
+ * auth. Once auth is enabled, only an authenticated user may change it.
+ */
+static esp_err_t http_server_dashboard_creds_handler(httpd_req_t *req)
+{
+	if (auth_is_enabled() && !dashboard_auth_ok(req))
+		return auth_reject_api(req);
+
+	char user[MAX_DASH_USER_LENGTH] = {0};
+	char pass[MAX_DASH_PASS_LENGTH] = {0};
+
+	size_t ulen = httpd_req_get_hdr_value_len(req, "my-dash-user");
+	if (ulen > 0 && ulen < sizeof(user))
+		httpd_req_get_hdr_value_str(req, "my-dash-user", user, sizeof(user));
+
+	size_t plen = httpd_req_get_hdr_value_len(req, "my-dash-pass");
+	if (plen >= sizeof(pass))
+	{
+		httpd_resp_set_status(req, "400 Bad Request");
+		httpd_resp_sendstr(req, "password too long");
+		return ESP_OK;
+	}
+	if (plen > 0)
+		httpd_req_get_hdr_value_str(req, "my-dash-pass", pass, sizeof(pass));
+
+	memset(roomsense_iq_shared.dashboard_user, 0x00, MAX_DASH_USER_LENGTH);
+	memset(roomsense_iq_shared.dashboard_pass, 0x00, MAX_DASH_PASS_LENGTH);
+	strncpy(roomsense_iq_shared.dashboard_user, user, MAX_DASH_USER_LENGTH - 1);
+	strncpy(roomsense_iq_shared.dashboard_pass, pass, MAX_DASH_PASS_LENGTH - 1);
+
+	if (app_nvs_save_dashboard_creds() == ESP_OK)
+	{
+		httpd_resp_set_type(req, "application/json");
+		httpd_resp_sendstr(req, "{\"ok\":true}");
+	}
+	else
+	{
+		httpd_resp_set_status(req, "500 Internal Server Error");
+		httpd_resp_sendstr(req, "save failed");
+	}
+	return ESP_OK;
+}
+
+/**
  * Sets up the default httpd server configuration.
  * @return http server instance handle if successful, NULL otherwise.
  */
@@ -1123,7 +1265,7 @@ static httpd_handle_t http_server_configure(void)
 	config.stack_size = HTTP_SERVER_TASK_STACK_SIZE;
 
 	// Increase uri handlers
-	config.max_uri_handlers = 42;
+	config.max_uri_handlers = 48;
 
 	// Increase the timeout limits
 	config.recv_wait_timeout = 500;
@@ -1137,6 +1279,43 @@ static httpd_handle_t http_server_configure(void)
 	{
 		ESP_LOGI(TAG, "http_server_configure: Registering URI handlers");
 		start_dashboard_server_component(http_server_handle);
+
+		// register login page (GET) — public
+		httpd_uri_t login_get = {
+				.uri = "/login",
+				.method = HTTP_GET,
+				.handler = http_server_login_html_handler,
+				.user_ctx = NULL
+		};
+		httpd_register_uri_handler(http_server_handle, &login_get);
+
+		// register login (POST) — public
+		httpd_uri_t login_post = {
+				.uri = "/login",
+				.method = HTTP_POST,
+				.handler = http_server_login_post_handler,
+				.user_ctx = NULL
+		};
+		httpd_register_uri_handler(http_server_handle, &login_post);
+
+		// register logout
+		httpd_uri_t logout = {
+				.uri = "/logout",
+				.method = HTTP_GET,
+				.handler = http_server_logout_handler,
+				.user_ctx = NULL
+		};
+		httpd_register_uri_handler(http_server_handle, &logout);
+
+		// register dashboard credentials setter
+		httpd_uri_t dashboard_creds = {
+				.uri = "/dashboard_creds.json",
+				.method = HTTP_POST,
+				.handler = http_server_dashboard_creds_handler,
+				.user_ctx = NULL
+		};
+		httpd_register_uri_handler(http_server_handle, &dashboard_creds);
+
 		// register query handler
 		httpd_uri_t jquery_js = {
 				.uri = "/jquery-3.3.1.min.js",

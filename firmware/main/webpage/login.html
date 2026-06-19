@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RoomSense - Login</title>
+<style>
+  body{font-family:sans-serif;background:#1f2a36;color:#eaeef2;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0}
+  .card{background:#27323f;padding:28px;border-radius:10px;width:280px;box-shadow:0 6px 20px rgba(0,0,0,.4)}
+  h1{font-size:18px;margin:0 0 16px;text-align:center}
+  label{display:block;font-size:12px;margin:10px 0 4px;color:#9fb0c0}
+  input{width:100%;box-sizing:border-box;padding:9px;border:1px solid #3a4756;border-radius:6px;background:#1f2a36;color:#eaeef2}
+  button{width:100%;margin-top:18px;padding:10px;border:0;border-radius:6px;background:#2d7ef7;color:#fff;font-weight:600;cursor:pointer}
+  #err{color:#ff6b6b;font-size:13px;min-height:18px;margin-top:10px;text-align:center}
+</style>
+</head>
+<body>
+<form class="card" id="f">
+  <h1>RoomSense IQ</h1>
+  <label for="u">Username</label>
+  <input id="u" type="text" autocomplete="username" autofocus>
+  <label for="p">Password</label>
+  <input id="p" type="password" autocomplete="current-password">
+  <button type="submit">Sign in</button>
+  <div id="err"></div>
+</form>
+<script>
+document.getElementById('f').addEventListener('submit', function(e){
+  e.preventDefault();
+  var err = document.getElementById('err'); err.textContent = '';
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/login', true);
+  xhr.setRequestHeader('my-user', document.getElementById('u').value);
+  xhr.setRequestHeader('my-pass', document.getElementById('p').value);
+  xhr.onreadystatechange = function(){
+    if (xhr.readyState === 4) {
+      if (xhr.status === 200) { window.location = '/'; }
+      else { err.textContent = 'Invalid username or password'; }
+    }
+  };
+  xhr.send();
+});
+</script>
+</body>
+</html>

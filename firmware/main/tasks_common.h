@@ -128,6 +128,9 @@
 #define MAC_ADDRESS_LENGTH                  15
 #define LOCATION_SIZE                       32
 
+#define MAX_DASH_USER_LENGTH                32
+#define MAX_DASH_PASS_LENGTH                64
+
 extern SemaphoreHandle_t baseline_semaphore;
 extern SemaphoreHandle_t blindspot_semaphore;
 
@@ -279,6 +282,8 @@ typedef struct {
 	char                  pm_status[100];
 	char                  co_status[100];
 	uint8_t               ap_key[32];
+	char                  dashboard_user[MAX_DASH_USER_LENGTH];
+	char                  dashboard_pass[MAX_DASH_PASS_LENGTH];
 	ld2410_config_t       ld2410_config_shared;
 	ld2410_data_t         ld2410_data_shared;
 	buttons_t             buttons_shared;

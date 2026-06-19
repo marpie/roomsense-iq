@@ -42,8 +42,15 @@ $(document).ready(function(){
 	    $("#ap_key_errors").html("");
 	    $("#ap_save_status").html("");
 		checkKey();
-	}); 
-});   
+	});
+	$("#save_dashboard_creds").on("click", function(){
+	    set_dashboard_creds();
+	});
+	// If the session expires, any request gets a 401 -> send the user to login.
+	$(document).ajaxError(function(event, jqxhr){
+	    if (jqxhr.status === 401) { window.location = '/login'; }
+	});
+});
 
 /**
  * Gets file name and size for display on the web page.
@@ -564,6 +571,38 @@ function start_ap_key_status_interval()
 	ap_key_interval = setInterval(get_ap_key_save_status, 1000);
 }
 
+
+/**
+ * Toggles visibility of the dashboard password field.
+ */
+function showDashPass()
+{
+    var x = document.getElementById("dashboard_pass");
+    x.type = (x.type === "password") ? "text" : "password";
+}
+
+/**
+ * Saves the dashboard login credentials. An empty password disables the login.
+ */
+function set_dashboard_creds()
+{
+    var user = $("#dashboard_user").val();
+    var pass = $("#dashboard_pass").val();
+    $("#dashboard_creds_status").html("");
+    $.ajax({
+        url: '/dashboard_creds.json',
+        method: 'POST',
+        cache: false,
+        headers: {'my-dash-user': user, 'my-dash-pass': pass},
+        data: {'timestamp': Date.now()},
+        success: function(){
+            $("#dashboard_creds_status").html("<h4>Saved. Dashboard login is now " + (pass ? "ON." : "OFF.") + "</h4>");
+        },
+        error: function(){
+            $("#dashboard_creds_status").html("<h4 class='rd'>Failed to save credentials.</h4>");
+        }
+    });
+}
 
 function set_ap_key()
 {

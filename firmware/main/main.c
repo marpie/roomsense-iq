@@ -113,6 +113,7 @@ void app_main(void)
 
 	app_nvs_load_led_enable();
 	app_nvs_load_ap_key();
+	app_nvs_load_dashboard_creds();
     load_location();
 	load_mac();
 
