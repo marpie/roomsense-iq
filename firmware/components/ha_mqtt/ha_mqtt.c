@@ -1492,7 +1492,7 @@ void task_settings_publish(void *param)
  */
 static void mqtt_app_task(void *pvParameters)
 {
-	char mqtt_uri[MAX_MQTT_HOST_LENGTH];
+	char mqtt_uri[MAX_MQTT_URI_LENGTH];
 	mqtt_app_queue_message_t msg;
 	EventBits_t eventBits;
 

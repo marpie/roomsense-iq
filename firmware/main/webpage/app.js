@@ -421,7 +421,8 @@ function checkCredentials_mqtt()
 	
 	
 	selected_host = $("#mqtt_host").val();
-	ipRegex = /^(\d{1,3}\.){3}\d{1,3}$/;
+	// Accept an IPv4 address or an RFC-1123 hostname / FQDN
+	hostRegex = /^(?=.{1,253}$)([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(\.([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))*$/;
 	
 	selected_port = $("#mqtt_port").val();
 	
@@ -434,9 +435,9 @@ function checkCredentials_mqtt()
 		credsOk = false;
 	}
 	
-	if (!ipRegex.test(selected_host)) 
+	if (selected_host != "" && !hostRegex.test(selected_host))
 	{
-        errorList += "<h4 class='rd'>Invalid Host! Expected Format XXX.XXX.XXX.XXX</h4>";
+        errorList += "<h4 class='rd'>Invalid Host! Enter a valid IP address or hostname</h4>";
 		credsOk = false;
     }
         

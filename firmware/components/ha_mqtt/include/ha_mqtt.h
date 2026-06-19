@@ -4,6 +4,9 @@
 #define MAX_USERNAME_LENGTH				32
 #define MAX_MQTT_PASSWORD_LENGTH		64
 
+// Room for the full broker URI: "mqtt://" + host + ":" + port (+ NUL)
+#define MAX_MQTT_URI_LENGTH				(sizeof("mqtt://:") + MAX_MQTT_HOST_LENGTH + MAX_MQTT_PORT_LENGTH)
+
 
 typedef struct {
     char mqtt_host[MAX_MQTT_HOST_LENGTH];
